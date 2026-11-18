@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
+  <title>Floating Terminal</title>
+  <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="titlebar">
+    <span class="title">▸ Floating Terminal</span>
+    <button id="btn-capture" class="badge" title="Toggle hidden from screen share"></button>
+    <span class="spacer"></span>
+    <button id="btn-op-down" title="Less opaque (Ctrl+Shift+↓)">◐−</button>
+    <span id="opacity" class="muted"></span>
+    <button id="btn-op-up" title="More opaque (Ctrl+Shift+↑)">◐+</button>
+    <button id="btn-top" title="Toggle always on top">📌</button>
+    <button id="btn-help" title="Hotkeys (F1)">?</button>
+    <button id="btn-hide" title="Hide (global shortcut brings it back)">—</button>
+    <button id="btn-quit" class="danger" title="Quit">✕</button>
+  </header>
+  <main id="terminal"></main>
+
+  <div id="help" hidden>
+    <div class="help-card">
+      <div class="help-head">
+        <strong>Hotkeys</strong>
+        <button id="help-close" title="Close (Esc)">✕</button>
+      </div>
+      <table>
+        <tr><th colspan="2">Global (works from any app)</th></tr>
+        <tr><td><kbd id="help-shortcut">Ctrl+Shift+Space</kbd></td><td>Show / hide this window</td></tr>
+        <tr><th colspan="2">Window</th></tr>
+        <tr><td><kbd>F1</kbd></td><td>Show / hide this help</td></tr>
+        <tr><td><kbd>Ctrl+Shift+↑</kbd> / <kbd>↓</kbd></td><td>More / less opaque</td></tr>
+        <tr><td><kbd>Ctrl+=</kbd> / <kbd>Ctrl+-</kbd> / <kbd>Ctrl+0</kbd></td><td>Font bigger / smaller / reset</td></tr>
+        <tr><th colspan="2">Copy &amp; paste</th></tr>
+        <tr><td><kbd>Ctrl+C</kbd></td><td>Copy selection (no selection = interrupt)</td></tr>
+        <tr><td><kbd>Ctrl+Shift+C</kbd></td><td>Copy selection</td></tr>
+        <tr><td><kbd>Ctrl+V</kbd> / <kbd>Ctrl+Shift+V</kbd></td><td>Paste</td></tr>
+        <tr><td><kbd>Right-click</kbd></td><td>Copy if selected, otherwise paste</td></tr>
+        <tr><th colspan="2">Title bar</th></tr>
+        <tr><td>● hidden from share</td><td>Toggle visibility in screen share</td></tr>
+        <tr><td>📌 / — / ✕</td><td>Always on top / hide / quit</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
