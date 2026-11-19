@@ -1,6 +1,6 @@
 {
   "name": "floating-terminal",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Floating, always-on-top terminal that is hidden from screen capture/sharing. Runs Claude Code by default.",
   "main": "src/main.js",
   "private": true,

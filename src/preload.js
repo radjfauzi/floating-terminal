@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   onState: (fn) => on('state', fn),
   onFocus: (fn) => on('focus-terminal', fn),
   onShowHelp: (fn) => on('show-help', fn),
+  onRestartShell: (fn) => on('restart-shell', fn),
   hide: () => ipcRenderer.send('win:hide'),
   quit: () => ipcRenderer.send('win:quit'),
   opacity: (delta) => ipcRenderer.send('win:opacity', delta),

@@ -12,10 +12,15 @@
     theme: {
       background: '#1a1a1a',
       foreground: '#e8e6e3',
-      cursor: '#d97757',
-      selectionBackground: '#d9775766',
+      ...accentColors(cfg.monochrome),
     },
   });
+
+  function accentColors(monochrome) {
+    return monochrome
+      ? { cursor: '#e8e6e3', selectionBackground: '#e8e6e355' }
+      : { cursor: '#d97757', selectionBackground: '#d9775766' };
+  }
 
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
@@ -50,6 +55,15 @@
 
   window.api.start(term.cols, term.rows, true);
   term.focus();
+
+  // Tray → Monochrome: new colours only apply to a fresh session.
+  window.api.onRestartShell(({ monochrome }) => {
+    term.options.theme = { ...term.options.theme, ...accentColors(monochrome) };
+    term.reset();
+    alive = true;
+    window.api.start(term.cols, term.rows, true);
+    term.focus();
+  });
 
   // ---- Clipboard ----------------------------------------------------------
   const copySelection = () => {

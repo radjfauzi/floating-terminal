@@ -26,6 +26,7 @@ const DEFAULTS = {
   cwd: os.homedir(),
   fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
   fontSize: 14,
+  monochrome: true,                         // plain white text: programs are told not to use colour
 };
 
 function loadConfig() {
@@ -231,7 +232,7 @@ function spawnShell(cols, rows, runStartup) {
     cols: cols || 100,
     rows: rows || 30,
     cwd,
-    env: { ...process.env, COLORTERM: 'truecolor', TERM_PROGRAM: 'floating-terminal' },
+    env: shellEnv(),
   });
 
   const current = term;
@@ -243,6 +244,25 @@ function spawnShell(cols, rows, runStartup) {
     term = null;
     if (win && !win.isDestroyed()) win.webContents.send('pty:exit', exitCode);
   });
+}
+
+// Claude Code sends 24-bit colours, which a terminal theme cannot remap, so
+// monochrome asks programs not to colour at all: NO_COLOR (no-color.org, the
+// widest-supported convention) plus FORCE_COLOR=0 for chalk / supports-color
+// CLIs. Both are set or cleared explicitly so the result never depends on what
+// the launching process happened to have in its environment.
+function shellEnv() {
+  const env = { ...process.env, TERM_PROGRAM: 'floating-terminal' };
+  if (config.monochrome) {
+    env.NO_COLOR = '1';
+    env.FORCE_COLOR = '0';
+    delete env.COLORTERM;
+  } else {
+    delete env.NO_COLOR;
+    delete env.FORCE_COLOR;
+    env.COLORTERM = 'truecolor';
+  }
+  return env;
 }
 
 function killShell() {
@@ -269,6 +289,7 @@ ipcMain.on('open-external', (_e, url) => {
 ipcMain.handle('get-config', () => ({
   fontFamily: config.fontFamily,
   fontSize: config.fontSize,
+  monochrome: config.monochrome,
 }));
 ipcMain.on('get-state', () => sendState());
 ipcMain.on('win:hide', () => hideWindow());
@@ -283,6 +304,18 @@ function toggleCapture() {
   saveConfig();
   sendState();
   buildTrayMenu();
+}
+
+// Colour is fixed when the shell starts (it comes from the environment), so
+// switching mode restarts the terminal session in the renderer.
+function toggleMonochrome() {
+  config.monochrome = !config.monochrome;
+  saveConfig();
+  buildTrayMenu();
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('restart-shell', { monochrome: config.monochrome });
+    showWindow();
+  }
 }
 
 function toggleAlwaysOnTop() {
@@ -324,6 +357,7 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: 'Hidden from screen share', type: 'checkbox', checked: config.hideFromCapture, click: toggleCapture },
     { label: 'Always on top', type: 'checkbox', checked: config.alwaysOnTop, click: toggleAlwaysOnTop },
+    { label: 'Monochrome (restarts terminal)', type: 'checkbox', checked: config.monochrome, click: toggleMonochrome },
     { label: 'Reset window position', click: () => { if (win) { win.setBounds(defaultBounds()); showWindow(); } } },
     { label: 'Open config file', click: () => shell.openPath(CONFIG_PATH) },
     { type: 'separator' },

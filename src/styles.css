@@ -86,6 +86,11 @@ body {
   height: 100%;
   padding: 6px 4px 4px 8px;
 }
+/* xterm.css paints the viewport #000 and it spans the padding above, which
+   framed the terminal in a black border. Match the terminal background. */
+#terminal .xterm .xterm-viewport {
+  background-color: var(--bg);
+}
 
 #help {
   position: fixed;
