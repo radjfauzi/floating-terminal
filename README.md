@@ -46,6 +46,7 @@ File: `%APPDATA%\floating-terminal\config.json` (bisa dibuka dari menu tray → 
 - `hideFromCapture` — sembunyikan dari share screen (bisa di-toggle dari title bar / tray)
 - `startupCommand` — perintah saat start (default `claude`; kosongkan untuk shell biasa)
 - `monochrome` — teks terminal polos putih tanpa warna (default `true`). Paling mudah diganti dari menu tray → *Monochrome*; terminal langsung dimulai ulang dengan mode baru (sesi yang sedang berjalan ikut tertutup).
+- `startWithWindows` — jalankan otomatis saat login Windows (default `false`; bisa di-toggle dari tray → *Start with Windows*)
 - `shell`, `shellArgs`, `cwd`, `fontFamily`, `fontSize`, `opacity`, `alwaysOnTop`, `skipTaskbar`
 
 ## Catatan

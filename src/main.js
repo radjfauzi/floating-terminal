@@ -27,6 +27,7 @@ const DEFAULTS = {
   fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
   fontSize: 14,
   monochrome: true,                         // plain white text: programs are told not to use colour
+  startWithWindows: false,                  // launch at Windows sign-in
 };
 
 function loadConfig() {
@@ -306,6 +307,25 @@ function toggleCapture() {
   buildTrayMenu();
 }
 
+// Registers (or removes) the Windows sign-in entry. The installed app
+// registers its own exe; an unpacked run (npm start / launch.vbs) registers
+// electron.exe with the project folder so it also starts the app.
+function applyLoginItem() {
+  const opts = { openAtLogin: !!config.startWithWindows };
+  if (!app.isPackaged) {
+    opts.path = process.execPath;
+    opts.args = [app.getAppPath()];
+  }
+  app.setLoginItemSettings(opts);
+}
+
+function toggleStartWithWindows() {
+  config.startWithWindows = !config.startWithWindows;
+  applyLoginItem();
+  saveConfig();
+  buildTrayMenu();
+}
+
 // Colour is fixed when the shell starts (it comes from the environment), so
 // switching mode restarts the terminal session in the renderer.
 function toggleMonochrome() {
@@ -358,6 +378,7 @@ function buildTrayMenu() {
     { label: 'Hidden from screen share', type: 'checkbox', checked: config.hideFromCapture, click: toggleCapture },
     { label: 'Always on top', type: 'checkbox', checked: config.alwaysOnTop, click: toggleAlwaysOnTop },
     { label: 'Monochrome (restarts terminal)', type: 'checkbox', checked: config.monochrome, click: toggleMonochrome },
+    { label: 'Start with Windows', type: 'checkbox', checked: config.startWithWindows, click: toggleStartWithWindows },
     { label: 'Reset window position', click: () => { if (win) { win.setBounds(defaultBounds()); showWindow(); } } },
     { label: 'Open config file', click: () => shell.openPath(CONFIG_PATH) },
     { type: 'separator' },
@@ -384,6 +405,7 @@ function quitApp() {
 app.whenReady().then(() => {
   createWindow();
   createTray();
+  applyLoginItem(); // keep the sign-in entry in sync with config.json
 
   const ok = globalShortcut.register(config.shortcut, toggleWindow);
   if (!ok) console.error(`Could not register global shortcut ${config.shortcut} (already in use?)`);
