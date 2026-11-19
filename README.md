@@ -36,7 +36,7 @@ Aplikasi berjalan di system tray. Menjalankan lagi saat sudah terbuka hanya akan
 | Klik kanan | Copy jika ada seleksi, selain itu paste |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Ukuran font |
 
-Tombol `✕` menutup aplikasi sepenuhnya; `—` hanya menyembunyikan.
+Jendela selalu muncul vertikal di kanan bawah layar (di atas taskbar). Tombol `✕` menutup aplikasi sepenuhnya; `—` hanya menyembunyikan.
 
 ## Konfigurasi
 

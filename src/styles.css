@@ -38,9 +38,16 @@ body {
   border-bottom: 1px solid #33322f;
 }
 
+#titlebar > * { white-space: nowrap; flex-shrink: 0; }
 .title { color: var(--accent); font-weight: 600; margin-right: 6px; }
-.spacer { flex: 1; }
+.spacer { flex: 1 1 0; min-width: 0; }
 .muted { color: var(--muted); min-width: 32px; text-align: center; }
+
+/* Narrow (vertical) window: keep the title bar on one line. */
+@media (max-width: 600px) {
+  .title-text { display: none; }
+  #titlebar button { min-width: 24px; padding: 0 4px; }
+}
 
 #titlebar button {
   -webkit-app-region: no-drag;
@@ -71,6 +78,12 @@ body {
 #terminal {
   flex: 1;
   min-height: 0;
+}
+/* Padding goes on .xterm, not #terminal: the fit addon subtracts .xterm's
+   padding but reads #terminal's border-box height, so padding there makes
+   it propose one row too many and the bottom line gets cut off. */
+#terminal .xterm {
+  height: 100%;
   padding: 6px 4px 4px 8px;
 }
 

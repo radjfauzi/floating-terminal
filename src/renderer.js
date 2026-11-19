@@ -129,7 +129,10 @@
   window.api.onState((s) => {
     $('opacity').textContent = `${Math.round(s.opacity * 100)}%`;
     const cap = $('btn-capture');
-    cap.textContent = s.hideFromCapture ? '● hidden from share' : '○ VISIBLE in share';
+    cap.textContent = s.hideFromCapture ? '● hidden' : '○ VISIBLE';
+    cap.title = s.hideFromCapture
+      ? 'Hidden from screen share (click to make visible)'
+      : 'VISIBLE in screen share (click to hide)';
     cap.className = 'badge ' + (s.hideFromCapture ? 'on' : 'off-state');
     $('btn-top').classList.toggle('off', !s.alwaysOnTop);
     const pretty = s.shortcut.replace(/CommandOrControl|CmdOrCtrl/g, 'Ctrl');

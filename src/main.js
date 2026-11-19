@@ -26,7 +26,6 @@ const DEFAULTS = {
   cwd: os.homedir(),
   fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
   fontSize: 14,
-  bounds: null,                             // remembered window position/size
 };
 
 function loadConfig() {
@@ -68,32 +67,28 @@ app.on('second-instance', () => showWindow());
 // ---------------------------------------------------------------------------
 // Window
 // ---------------------------------------------------------------------------
+// Docked to the right edge of the primary display, tall and narrow, sitting
+// just above the taskbar. The app always starts here.
 function defaultBounds() {
   const { workArea } = screen.getPrimaryDisplay();
-  const width = 760;
-  const height = 480;
+  const margin = 8;
+  const width = Math.max(420, Math.round(workArea.width * 0.29));
+  const height = Math.max(360, Math.round(workArea.height * 0.68));
   return {
     width,
     height,
-    x: Math.round(workArea.x + workArea.width - width - 24),
-    y: Math.round(workArea.y + 24),
+    x: Math.round(workArea.x + workArea.width - width - margin),
+    y: Math.round(workArea.y + workArea.height - height - margin),
   };
 }
 
-function boundsAreVisible(b) {
-  if (!b) return false;
-  return screen.getAllDisplays().some(({ workArea: a }) =>
-    b.x < a.x + a.width - 40 && b.x + b.width > a.x + 40 &&
-    b.y < a.y + a.height - 40 && b.y + b.height > a.y);
-}
-
 function applyCaptureProtection() {
-  if (!win) return;
-  win.setContentProtection(!!config.hideFromCapture);
+  const on = !!config.hideFromCapture;
+  if (win) win.setContentProtection(on);
 }
 
 function createWindow() {
-  const bounds = boundsAreVisible(config.bounds) ? config.bounds : defaultBounds();
+  const bounds = defaultBounds();
 
   win = new BrowserWindow({
     ...bounds,
@@ -126,23 +121,11 @@ function createWindow() {
     win.focus();
   });
 
-  let saveTimer = null;
-  const rememberBounds = () => {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      if (!win || win.isDestroyed()) return;
-      config.bounds = win.getBounds();
-      saveConfig();
-    }, 400);
-  };
-  win.on('move', rememberBounds);
-  win.on('resize', rememberBounds);
-
   // Closing the window just hides it; quit from the tray or the × button.
   win.on('close', (e) => {
     if (!quitting) {
       e.preventDefault();
-      win.hide();
+      hideWindow();
     }
   });
 
@@ -152,17 +135,62 @@ function createWindow() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Show / hide with a short fade. Time-based so timer jitter doesn't stutter.
+// ---------------------------------------------------------------------------
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+function tween(ms, ease, onFrame, done) {
+  const t0 = Date.now();
+  const h = setInterval(() => {
+    const p = Math.min(1, (Date.now() - t0) / ms);
+    onFrame(ease(p));
+    if (p >= 1) {
+      clearInterval(h);
+      if (done) done();
+    }
+  }, 8);
+  return { stop: () => clearInterval(h) };
+}
+
+let winFade = null;
+function stopWinFade() {
+  if (winFade) winFade.stop();
+  winFade = null;
+}
+
 function showWindow() {
   if (!win) return;
   applyCaptureProtection(); // re-assert in case Windows reset the affinity
+  stopWinFade();
+  const fadeIn = !win.isVisible() || win.getOpacity() < config.opacity;
+  if (!win.isVisible()) win.setOpacity(0);
   win.show();
   win.focus();
   win.webContents.send('focus-terminal');
+  if (fadeIn) {
+    const from = win.getOpacity();
+    const to = config.opacity;
+    winFade = tween(170, easeOutCubic, (t) => win.setOpacity(from + (to - from) * t),
+      () => { winFade = null; });
+  }
+}
+
+function hideWindow() {
+  if (!win) return;
+  stopWinFade();
+  if (!win.isVisible()) return;
+  const from = win.getOpacity();
+  winFade = tween(140, easeOutCubic, (t) => win.setOpacity(from * (1 - t)), () => {
+    winFade = null;
+    win.hide();
+    win.setOpacity(config.opacity);
+  });
 }
 
 function toggleWindow() {
   if (!win) return;
-  if (win.isVisible() && win.isFocused()) win.hide();
+  if (win.isVisible() && win.isFocused() && !winFade) hideWindow();
   else showWindow();
 }
 
@@ -243,7 +271,7 @@ ipcMain.handle('get-config', () => ({
   fontSize: config.fontSize,
 }));
 ipcMain.on('get-state', () => sendState());
-ipcMain.on('win:hide', () => win && win.hide());
+ipcMain.on('win:hide', () => hideWindow());
 ipcMain.on('win:quit', () => quitApp());
 ipcMain.on('win:opacity', (_e, delta) => setOpacity(config.opacity + delta));
 ipcMain.on('win:toggle-capture', () => toggleCapture());
