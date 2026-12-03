@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:">
   <title>Floating Terminal</title>
   <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
   <link rel="stylesheet" href="styles.css">
@@ -11,6 +11,10 @@
 <body>
   <header id="titlebar">
     <span class="title">▸<span class="title-text"> Floating Terminal</span></span>
+    <div id="view-switch" class="seg" role="tablist" title="Show this conversation as chat or terminal (Ctrl+`)">
+      <button id="view-chat" role="tab">Chat</button>
+      <button id="view-term" role="tab">Term</button>
+    </div>
     <button id="btn-capture" class="badge" title="Toggle hidden from screen share"></button>
     <span class="spacer"></span>
     <button id="btn-op-down" title="Less opaque (Ctrl+Shift+↓)">◐−</button>
@@ -21,7 +25,39 @@
     <button id="btn-hide" title="Hide (global shortcut brings it back)">—</button>
     <button id="btn-quit" class="danger" title="Quit">✕</button>
   </header>
-  <main id="terminal"></main>
+
+  <nav id="tabbar">
+    <div id="tabs" role="tablist"></div>
+    <button id="tab-new" title="New tab (Ctrl+Shift+T)">＋</button>
+  </nav>
+  <div id="new-menu" class="menu" role="menu" hidden></div>
+
+  <div id="views"></div>
+
+  <template id="chat-template">
+    <section class="view chat">
+      <div class="chat-bar">
+        <span class="dot idle" data-ref="status" title="Agent session"></span>
+        <select data-ref="model" title="Model"></select>
+        <select data-ref="effort" title="Effort"></select>
+        <button class="mode-btn mode-default" data-ref="mode" title="Permission mode (Shift+Tab)">Ask</button>
+        <span class="spacer"></span>
+        <button data-ref="new" title="New conversation (Ctrl+N)">＋ New</button>
+      </div>
+      <div class="messages" data-ref="messages">
+        <div class="chat-empty" data-ref="empty">
+          <div class="empty-mark">▸</div>
+          <div data-ref="empty-title">Ask anything.</div>
+          <div class="muted-text">Runs <code data-ref="empty-cmd"></code> in <span data-ref="cwd"></span></div>
+        </div>
+      </div>
+      <div class="slash-menu" data-ref="slash" role="listbox" hidden></div>
+      <form class="composer" data-ref="composer">
+        <textarea class="prompt" data-ref="prompt" rows="1" placeholder="Message…  (Enter to send, Shift+Enter for a new line)"></textarea>
+        <button class="send" data-ref="send" type="submit" title="Send (Enter)">➤</button>
+      </form>
+    </section>
+  </template>
 
   <div id="help" hidden>
     <div class="help-card">
@@ -32,16 +68,29 @@
       <table>
         <tr><th colspan="2">Global (works from any app)</th></tr>
         <tr><td><kbd id="help-shortcut">Ctrl+Shift+Space</kbd></td><td>Show / hide this window</td></tr>
+        <tr><th colspan="2">Tabs</th></tr>
+        <tr><td><kbd>Ctrl+Shift+T</kbd> / ＋</td><td>New tab (choose agent or terminal)</td></tr>
+        <tr><td><kbd>Ctrl+Shift+W</kbd> / middle-click</td><td>Close tab</td></tr>
+        <tr><td><kbd>Ctrl+Tab</kbd> / <kbd>Ctrl+Shift+Tab</kbd></td><td>Next / previous tab</td></tr>
+        <tr><td><kbd>Ctrl+1</kbd> … <kbd>Ctrl+9</kbd></td><td>Go to tab</td></tr>
+        <tr><td><kbd>Ctrl+`</kbd></td><td>Same conversation as chat ↔ terminal</td></tr>
         <tr><th colspan="2">Window</th></tr>
         <tr><td><kbd>F1</kbd></td><td>Show / hide this help</td></tr>
         <tr><td><kbd>Ctrl+Shift+↑</kbd> / <kbd>↓</kbd></td><td>More / less opaque</td></tr>
         <tr><td><kbd>Ctrl+=</kbd> / <kbd>Ctrl+-</kbd> / <kbd>Ctrl+0</kbd></td><td>Font bigger / smaller / reset</td></tr>
-        <tr><th colspan="2">Copy &amp; paste</th></tr>
+        <tr><th colspan="2">Chat</th></tr>
+        <tr><td><kbd>Enter</kbd> / <kbd>Shift+Enter</kbd></td><td>Send / new line</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Stop the agent while it is working</td></tr>
+        <tr><td><kbd>Ctrl+N</kbd></td><td>New conversation in this tab</td></tr>
+        <tr><td><kbd>Shift+Tab</kbd></td><td>Next permission mode</td></tr>
+        <tr><td><kbd>/</kbd></td><td>Commands and skills (↑↓ choose, Tab complete)</td></tr>
+        <tr><th colspan="2">Terminal: copy &amp; paste</th></tr>
         <tr><td><kbd>Ctrl+C</kbd></td><td>Copy selection (no selection = interrupt)</td></tr>
         <tr><td><kbd>Ctrl+Shift+C</kbd></td><td>Copy selection</td></tr>
         <tr><td><kbd>Ctrl+V</kbd> / <kbd>Ctrl+Shift+V</kbd></td><td>Paste</td></tr>
         <tr><td><kbd>Right-click</kbd></td><td>Copy if selected, otherwise paste</td></tr>
         <tr><th colspan="2">Title bar</th></tr>
+        <tr><td>Chat / Term</td><td>Switch view of the current conversation</td></tr>
         <tr><td>● hidden from share</td><td>Toggle visibility in screen share</td></tr>
         <tr><td>📌 / — / ✕</td><td>Always on top / hide / quit</td></tr>
       </table>
@@ -51,6 +100,10 @@
   <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
   <script src="../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+  <script src="../node_modules/marked/lib/marked.umd.js"></script>
+  <script src="../node_modules/dompurify/dist/purify.min.js"></script>
+  <script src="chat-view.js"></script>
+  <script src="term-view.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

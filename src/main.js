@@ -7,7 +7,8 @@ const {
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const pty = require('@lydell/node-pty');
+const { execFile } = require('child_process');
+const { createTabs } = require('./tabs');
 
 // ---------------------------------------------------------------------------
 // Config
@@ -22,12 +23,29 @@ const DEFAULTS = {
   opacity: 0.95,
   shell: 'powershell.exe',
   shellArgs: ['-NoLogo'],
-  startupCommand: 'claude',                 // run on start; empty string = plain shell
+  // Terminal tabs from the "+" menu. `command` runs in the shell on start
+  // (empty = plain shell); `shell`/`shellArgs` override the defaults above.
+  terminalProfiles: [
+    { name: 'PowerShell', command: '' },
+    { name: 'Command Prompt', shell: 'cmd.exe', shellArgs: [], command: '' },
+  ],
+  startupTabs: [{ agent: 'claude', view: 'chat' }], // when there are no saved tabs
   cwd: os.homedir(),
   fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
   fontSize: 14,
-  monochrome: true,                         // plain white text: programs are told not to use colour
+  monochrome: false,                        // true = plain white text: programs are told not to use colour
   startWithWindows: false,                  // launch at Windows sign-in
+  explorerMenu: false,                      // "Open in Floating Terminal" on folders in Explorer
+  // Claude Code
+  claudeCommand: 'claude',
+  chatModel: '',                            // e.g. 'opus' / 'sonnet'; empty = Claude Code's default
+  chatEffort: '',                           // low | medium | high | xhigh | max; empty = model default
+  chatPermissionMode: 'default',            // mode new conversations start in: default (ask) | acceptEdits | plan | auto | bypassPermissions
+  // Antigravity
+  agyCommand: 'agy',
+  agyModel: '',                             // e.g. 'gemini-4-neon'; empty = agy's default
+  agyEffort: '',                            // thinking level: low | medium | high | ...
+  agyMode: 'default',                       // default | accept-edits | auto | plan
 };
 
 function loadConfig() {
@@ -61,10 +79,39 @@ if (!app.requestSingleInstanceLock()) {
 
 let win = null;
 let tray = null;
-let term = null;
 let quitting = false;
 
-app.on('second-instance', () => showWindow());
+function sendToWindow(channel, ...args) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
+}
+
+const tabs = createTabs({ app, getConfig: () => config, saveConfig, send: sendToWindow });
+
+// A folder on the command line (Explorer's "Open in Floating Terminal", or
+// `FloatingTerminal.exe "C:\path"`) opens a new plain terminal tab there.
+// An unpacked run passes the app folder too (`electron . <folder>`), so that
+// one is skipped; flags such as --user-data-dir are ignored.
+function folderFromArgv(argv, workingDirectory) {
+  const appDir = path.resolve(app.getAppPath()).toLowerCase();
+  for (const arg of argv.slice(1)) {
+    if (!arg || arg.startsWith('-')) continue;
+    const dir = path.resolve(workingDirectory || process.cwd(), arg);
+    if (dir.toLowerCase() === appDir || dir.toLowerCase() === process.execPath.toLowerCase()) continue;
+    try { if (fs.statSync(dir).isDirectory()) return dir; } catch { /* not a folder */ }
+  }
+  return null;
+}
+
+const folderTab = (cwd) => ({ kind: 'shell', cwd });
+
+const startFolder = folderFromArgv(process.argv);
+if (startFolder) tabs.openTab(folderTab(startFolder)); // window not created yet: the tab is just added and made active
+
+app.on('second-instance', (_e, argv, workingDirectory) => {
+  const dir = folderFromArgv(argv, workingDirectory);
+  if (dir) openTab(folderTab(dir));
+  else showWindow();
+});
 
 // ---------------------------------------------------------------------------
 // Window
@@ -213,74 +260,6 @@ function sendState() {
   });
 }
 
-// ---------------------------------------------------------------------------
-// PTY
-// ---------------------------------------------------------------------------
-function spawnShell(cols, rows, runStartup) {
-  killShell();
-
-  const args = [...config.shellArgs];
-  const isPowerShell = /(^|[\\/])(powershell|pwsh)(\.exe)?$/i.test(config.shell);
-  if (runStartup && config.startupCommand) {
-    if (isPowerShell) args.push('-NoExit', '-Command', config.startupCommand);
-    else args.push('/K', config.startupCommand); // cmd.exe
-  }
-
-  const cwd = fs.existsSync(config.cwd) ? config.cwd : os.homedir();
-
-  term = pty.spawn(config.shell, args, {
-    name: 'xterm-256color',
-    cols: cols || 100,
-    rows: rows || 30,
-    cwd,
-    env: shellEnv(),
-  });
-
-  const current = term;
-  current.onData((data) => {
-    if (win && !win.isDestroyed()) win.webContents.send('pty:data', data);
-  });
-  current.onExit(({ exitCode }) => {
-    if (term !== current) return;
-    term = null;
-    if (win && !win.isDestroyed()) win.webContents.send('pty:exit', exitCode);
-  });
-}
-
-// Claude Code sends 24-bit colours, which a terminal theme cannot remap, so
-// monochrome asks programs not to colour at all: NO_COLOR (no-color.org, the
-// widest-supported convention) plus FORCE_COLOR=0 for chalk / supports-color
-// CLIs. Both are set or cleared explicitly so the result never depends on what
-// the launching process happened to have in its environment.
-function shellEnv() {
-  const env = { ...process.env, TERM_PROGRAM: 'floating-terminal' };
-  if (config.monochrome) {
-    env.NO_COLOR = '1';
-    env.FORCE_COLOR = '0';
-    delete env.COLORTERM;
-  } else {
-    delete env.NO_COLOR;
-    delete env.FORCE_COLOR;
-    env.COLORTERM = 'truecolor';
-  }
-  return env;
-}
-
-function killShell() {
-  if (!term) return;
-  const old = term;
-  term = null;
-  try { old.kill(); } catch { /* already gone */ }
-}
-
-ipcMain.on('pty:start', (_e, { cols, rows, runStartup }) => spawnShell(cols, rows, runStartup !== false));
-ipcMain.on('pty:input', (_e, data) => { if (term) term.write(data); });
-ipcMain.on('pty:resize', (_e, { cols, rows }) => {
-  if (term && cols > 0 && rows > 0) {
-    try { term.resize(cols, rows); } catch { /* ignore */ }
-  }
-});
-
 ipcMain.on('clipboard:write', (_e, text) => clipboard.writeText(text));
 ipcMain.handle('clipboard:read', () => clipboard.readText());
 ipcMain.on('open-external', (_e, url) => {
@@ -291,6 +270,7 @@ ipcMain.handle('get-config', () => ({
   fontFamily: config.fontFamily,
   fontSize: config.fontSize,
   monochrome: config.monochrome,
+  cwd: config.cwd,
 }));
 ipcMain.on('get-state', () => sendState());
 ipcMain.on('win:hide', () => hideWindow());
@@ -319,6 +299,47 @@ function applyLoginItem() {
   app.setLoginItemSettings(opts);
 }
 
+// Explorer context menu for folders and folder backgrounds, per user (HKCU, no
+// admin). Points at the running exe, like the sign-in entry. On Windows 11 it
+// shows under "Show more options": the new menu only takes MSIX-packaged apps.
+const MENU_KEYS = [
+  'HKCU\\Software\\Classes\\Directory\\shell\\FloatingTerminal',
+  'HKCU\\Software\\Classes\\Directory\\Background\\shell\\FloatingTerminal',
+];
+
+function reg(args) {
+  return new Promise((resolve) => {
+    execFile('reg.exe', args, { windowsHide: true }, (err) => {
+      if (err && args[0] !== 'delete') console.error('reg', args.join(' '), err.message);
+      resolve(!err);
+    });
+  });
+}
+
+async function applyExplorerMenu(on) {
+  if (!on) {
+    for (const key of MENU_KEYS) await reg(['delete', key, '/f']);
+    return;
+  }
+  // `"%V\."`: a drive root would otherwise end in `\"`, which escapes the quote.
+  const target = app.isPackaged ? `"${process.execPath}"` : `"${process.execPath}" "${app.getAppPath()}"`;
+  // The installed exe carries the app logo; an unpacked run is electron.exe
+  // with Electron's logo, so it points at build/icon.ico instead.
+  const icon = app.isPackaged ? process.execPath : path.join(app.getAppPath(), 'build', 'icon.ico');
+  for (const key of MENU_KEYS) {
+    await reg(['add', key, '/ve', '/d', 'Open in Floating Terminal', '/f']);
+    await reg(['add', key, '/v', 'Icon', '/d', icon, '/f']);
+    await reg(['add', `${key}\\command`, '/ve', '/d', `${target} "%V\\."`, '/f']);
+  }
+}
+
+function toggleExplorerMenu() {
+  config.explorerMenu = !config.explorerMenu;
+  applyExplorerMenu(config.explorerMenu);
+  saveConfig();
+  buildTrayMenu();
+}
+
 function toggleStartWithWindows() {
   config.startWithWindows = !config.startWithWindows;
   applyLoginItem();
@@ -332,10 +353,9 @@ function toggleMonochrome() {
   config.monochrome = !config.monochrome;
   saveConfig();
   buildTrayMenu();
-  if (win && !win.isDestroyed()) {
-    win.webContents.send('restart-shell', { monochrome: config.monochrome });
-    showWindow();
-  }
+  sendToWindow('terminal-theme', { monochrome: config.monochrome });
+  tabs.restartTerminals();
+  showWindow();
 }
 
 function toggleAlwaysOnTop() {
@@ -373,17 +393,34 @@ function buildTrayMenu() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `Show / Hide   (${config.shortcut.replace(/CommandOrControl|CmdOrCtrl/g, 'Ctrl')})`, click: toggleWindow },
+    {
+      label: 'New tab',
+      submenu: [
+        ...tabs.agentList().map((a) => ({ label: `Chat · ${a.label}`, click: () => openTab({ agent: a.id, view: 'chat' }) })),
+        ...tabs.agentList().map((a) => ({ label: `Terminal · ${a.label}`, click: () => openTab({ agent: a.id, view: 'terminal' }) })),
+        { type: 'separator' },
+        ...tabs.profiles().map((p) => ({ label: `Terminal · ${p.name}`, click: () => openTab({ profile: p.name }) })),
+      ],
+    },
+    { label: 'Switch chat / terminal   (Ctrl+`)', click: () => { showWindow(); sendToWindow('toggle-view'); } },
+    { type: 'separator' },
     { label: 'Hotkeys…   (F1)', click: () => { showWindow(); win.webContents.send('show-help'); } },
     { type: 'separator' },
     { label: 'Hidden from screen share', type: 'checkbox', checked: config.hideFromCapture, click: toggleCapture },
     { label: 'Always on top', type: 'checkbox', checked: config.alwaysOnTop, click: toggleAlwaysOnTop },
-    { label: 'Monochrome (restarts terminal)', type: 'checkbox', checked: config.monochrome, click: toggleMonochrome },
+    { label: 'Monochrome (restarts terminals)', type: 'checkbox', checked: config.monochrome, click: toggleMonochrome },
     { label: 'Start with Windows', type: 'checkbox', checked: config.startWithWindows, click: toggleStartWithWindows },
+    { label: 'Add "Open in Floating Terminal" to Explorer', type: 'checkbox', checked: config.explorerMenu, click: toggleExplorerMenu },
     { label: 'Reset window position', click: () => { if (win) { win.setBounds(defaultBounds()); showWindow(); } } },
     { label: 'Open config file', click: () => shell.openPath(CONFIG_PATH) },
     { type: 'separator' },
     { label: 'Quit', click: quitApp },
   ]));
+}
+
+function openTab(spec) {
+  tabs.openTab(spec);
+  showWindow();
 }
 
 function createTray() {
@@ -398,7 +435,7 @@ function createTray() {
 // ---------------------------------------------------------------------------
 function quitApp() {
   quitting = true;
-  killShell();
+  tabs.stopAll();
   app.quit();
 }
 
@@ -406,11 +443,14 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   applyLoginItem(); // keep the sign-in entry in sync with config.json
+  // Refresh the menu's exe path (e.g. after reinstalling elsewhere). Removing
+  // only happens from the tray toggle, so a fresh test profile never deletes it.
+  if (config.explorerMenu) applyExplorerMenu(true);
 
   const ok = globalShortcut.register(config.shortcut, toggleWindow);
   if (!ok) console.error(`Could not register global shortcut ${config.shortcut} (already in use?)`);
 });
 
-app.on('before-quit', () => { quitting = true; killShell(); });
+app.on('before-quit', () => { quitting = true; tabs.stopAll(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => { /* keep running in tray */ });
