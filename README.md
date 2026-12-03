@@ -29,7 +29,7 @@ Pertama kali sebuah agent dibuka di Terminal pada folder yang belum pernah dipak
 ## Membuka di folder project
 
 - **Klik kanan di Explorer → *Open in Floating Terminal*** (pada folder, atau area kosong di dalam folder). Aktifkan dulu lewat tray → *Add "Open in Floating Terminal" to Explorer*. Di Windows 11, menu ini ada di *Show more options* (atau `Shift`+klik kanan).
-- **Command line**: `FloatingTerminal.exe "C:\path\project"`.
+- **Command line**: `"Floating Terminal.exe" "C:\path\project"`.
 
 Keduanya membuka **tab terminal baru** (profil pertama di `terminalProfiles`, default PowerShell) di folder itu, juga saat aplikasi sudah berjalan. Tab diberi nama folder, misalnya `PowerShell · my-project`, dan folder-nya diingat saat aplikasi dibuka lagi. Tab lain tetap memakai `cwd` dari config.
 
